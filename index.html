@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>From Black-Box Game to Clean-Room Remake — Ludo World + REA</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --bg-elev: #0f1624;
+      --card: #131c2e;
+      --card-2: #18233a;
+      --border: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(34, 211, 238, 0.42);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --blue: #60a5fa;
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background:
+        radial-gradient(900px 520px at 10% -5%, rgba(34, 211, 238, 0.12), transparent 60%),
+        radial-gradient(760px 480px at 92% 108%, rgba(167, 139, 250, 0.13), transparent 60%),
+        linear-gradient(180deg, #070b12 0%, #090e19 100%);
+    }
+
+    /* Top progress rail */
+    .progress-rail {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: rgba(148, 163, 184, 0.12);
+      z-index: 40;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 10%;
+      background: linear-gradient(90deg, var(--cyan), var(--violet), var(--emerald));
+      transition: width 320ms cubic-bezier(.22, 1, .36, 1);
+    }
+
+    /* Header strip */
+    .deck-header {
+      position: fixed;
+      top: 3px; left: 0; right: 0;
+      height: 44px;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 30;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      background: rgba(8, 12, 20, 0.55);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: 0.02em;
+    }
+    .brand-dot {
+      width: 8px; height: 8px; border-radius: 99px;
+      background: var(--cyan);
+      box-shadow: 0 0 12px var(--cyan);
+    }
+    .header-meta {
+      display: flex; align-items: center; gap: 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    /* Stage */
+    .deck-stage {
+      position: fixed;
+      top: 47px; bottom: 58px; left: 0; right: 0;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 26px 46px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(34px) scale(0.99);
+      transition: opacity 320ms ease, transform 360ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 320ms;
+      overflow-y: auto;
+    }
+    .slide.prev {
+      transform: translateX(-34px) scale(0.99);
+    }
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0) scale(1);
+      transition: opacity 320ms ease, transform 360ms cubic-bezier(.22, 1, .36, 1), visibility 0s;
+    }
+
+    .slide-inner {
+      width: 100%;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    /* Typography */
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      font-size: clamp(36px, 5.2vw, 60px);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+      margin-bottom: 16px;
+    }
+    h2 {
+      font-size: clamp(26px, 3vw, 38px);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      font-weight: 760;
+      margin-bottom: 10px;
+    }
+    h3 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .lead {
+      font-size: clamp(15px, 1.55vw, 19px);
+      line-height: 1.55;
+      color: var(--muted);
+      max-width: 780px;
+    }
+    .grad-text {
+      background: linear-gradient(120deg, var(--cyan) 0%, #7dd3fc 38%, var(--violet) 78%, var(--emerald) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .mono { font-family: var(--mono); }
+    .small { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .code-chip {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: #a5f3fc;
+      padding: 2px 7px;
+      border-radius: 6px;
+      word-break: break-all;
+    }
+
+    /* Layout helpers */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .mt-1 { margin-top: 10px; }
+    .mt-2 { margin-top: 18px; }
+    .mt-3 { margin-top: 26px; }
+
+    /* Cards */
+    .card {
+      background: linear-gradient(180deg, rgba(22, 32, 52, 0.88), rgba(15, 22, 36, 0.92));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+    .card.clickable {
+      cursor: pointer;
+      transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+    }
+    .card.clickable:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+    }
+    .card.selected {
+      border-color: var(--cyan);
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.14), rgba(19, 28, 46, 0.95));
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25), 0 16px 36px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Stat tiles */
+    .stat-num {
+      font-size: clamp(26px, 2.8vw, 36px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    /* Pills & buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, transform 120ms ease;
+    }
+    .btn:hover { border-color: var(--cyan); background: rgba(34, 211, 238, 0.12); }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #6366f1);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 8px 22px rgba(6, 182, 212, 0.28);
+    }
+    .btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, #06b6d4, #6366f1); }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 22, 36, 0.8);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+    .pill:hover { color: var(--text); border-color: rgba(148, 163, 184, 0.45); }
+    .pill.active { color: #081018; background: var(--cyan); border-color: var(--cyan); }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .b-obs { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
+    .b-der { background: rgba(251, 191, 36, 0.16); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.35); }
+    .b-unk { background: rgba(251, 113, 133, 0.16); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.35); }
+    .b-cy  { background: rgba(34, 211, 238, 0.15); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.32); }
+
+    /* Code block */
+    pre.code-box {
+      background: #060a12;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
+      color: #e2e8f0;
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #38bdf8; }
+    .str { color: #86efac; }
+    .num { color: #fbbf24; }
+    .cm { color: #64748b; }
+
+    /* Slide 1 hero layout */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.9fr;
+      gap: 34px;
+      align-items: center;
+    }
+    .hero-visual {
+      background: radial-gradient(circle at 50% 40%, rgba(34, 211, 238, 0.16), rgba(15, 22, 36, 0.9) 70%);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Slide 4 donut + list */
+    .network-layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    .origin-list {
+      max-height: 290px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      padding-right: 4px;
+    }
+    .origin-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(15, 22, 36, 0.85);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .origin-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .origin-count { font-weight: 700; color: var(--cyan); flex-shrink: 0; }
+
+    /* Table */
+    table.ledger {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    table.ledger th, table.ledger td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      vertical-align: top;
+    }
+    table.ledger th {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    /* Slide 8 playable Ludo */
+    .ludo-layout {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    .board-wrap {
+      background: #0b1120;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+      display: flex;
+      justify-content: center;
+    }
+    #ludoCanvas {
+      width: 420px;
+      height: 420px;
+      max-width: 100%;
+      border-radius: 10px;
+      cursor: pointer;
+      display: block;
+    }
+    .dice-box {
+      width: 56px; height: 56px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #f8fafc, #cbd5e1);
+      color: #0f172a;
+      display: grid;
+      place-items: center;
+      font-size: 28px;
+      font-weight: 900;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 2px 0 rgba(255,255,255,0.9);
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .dice-box.rolling { animation: diceShake 260ms ease infinite; }
+    @keyframes diceShake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-10deg) scale(1.06); }
+      75% { transform: rotate(10deg) scale(1.06); }
+    }
+    .quest-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(15, 22, 36, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 12px;
+    }
+    .quest-row.done {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(52, 211, 153, 0.1);
+      color: #a7f3d0;
+    }
+    .event-log {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      background: #060a12;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      height: 82px;
+      overflow-y: auto;
+      color: #cbd5e1;
+    }
+    .xp-bar {
+      height: 8px;
+      background: rgba(148, 163, 184, 0.15);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .xp-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--amber), var(--emerald));
+      transition: width 320ms ease;
+    }
+
+    /* Comparison bars */
+    .bar-track {
+      height: 12px;
+      background: rgba(148, 163, 184, 0.12);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 550ms cubic-bezier(.22, 1, .36, 1);
+    }
+
+    /* Bottom navigation dock */
+    .deck-footer {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 58px;
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid rgba(148, 163, 184, 0.1);
+      background: rgba(8, 12, 20, 0.78);
+      backdrop-filter: blur(10px);
+      z-index: 30;
+    }
+    .dots { display: flex; align-items: center; gap: 7px; }
+    .dot {
+      width: 9px; height: 9px; border-radius: 999px;
+      border: none;
+      background: rgba(148, 163, 184, 0.28);
+      cursor: pointer;
+      transition: all 180ms ease;
+    }
+    .dot:hover { background: rgba(148, 163, 184, 0.6); }
+    .dot.active { width: 26px; background: var(--cyan); }
+    .nav-group { display: flex; align-items: center; gap: 8px; }
+    .counter { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 58px; text-align: center; }
+
+    /* Presenter notes drawer */
+    .notes-drawer {
+      position: fixed;
+      bottom: 66px;
+      right: 24px;
+      width: min(440px, calc(100vw - 48px));
+      background: rgba(11, 17, 32, 0.96);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 16px 18px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.6);
+      z-index: 50;
+      transform: translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 200ms ease;
+    }
+    .notes-drawer.open {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .notes-drawer h4 {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--cyan);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .notes-drawer p {
+      font-size: 13px;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+
+    @media (max-width: 980px) {
+      .slide { padding: 20px 20px; justify-content: flex-start; }
+      .hero-grid, .network-layout, .ludo-layout, .grid-4, .grid-3, .grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .origin-list { grid-template-columns: 1fr; }
+      #ludoCanvas { width: 320px; height: 320px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="progress-rail"><div class="progress-fill" id="progressFill"></div></div>
+
+  <header class="deck-header">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>REA × Ludo World — Meetup Technical Overview</span>
+    </div>
+    <div class="header-meta">
+      <span>Keys: ← → · N Notes · F Fullscreen</span>
+    </div>
+  </header>
+
+  <main class="deck-stage" id="deckStage">
+
+    <!-- SLIDE 1: TITLE -->
+    <section class="slide active" data-notes="Welcome everyone! Today I want to show a practical workflow: taking a real shipped web game URL (Playgama's Ludo World), running REA (Reverse Engineer Anything) to see what's actually inside without guessing, separating facts from unknowns, and building our own clean-room playable Ludo remake right inside this slide deck.">
+      <div class="slide-inner hero-grid">
+        <div>
+          <span class="eyebrow">Live Technical Demo · REA</span>
+          <h1>From <span class="grad-text">Black-Box Game</span> to Clean-Room Remake</h1>
+          <p class="lead">
+            How to point <strong>REA (Reverse Engineer Anything)</strong> at a shipped game like
+            <strong>Ludo World</strong>, inspect real runtime &amp; script evidence, and build your own
+            ad-free, zero-tracker version.
+          </p>
+          <div class="mt-2" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <span class="code-chip">https://playgama.com/export/game/ludo-world</span>
+            <span class="badge b-obs">REAL CAPTURE</span>
+          </div>
+          <div class="mt-3" style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="goSlide(1)">Start Walkthrough →</button>
+            <button class="btn" onclick="goSlide(7)">Jump to Playable Ludo 🎲</button>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <svg viewBox="0 0 220 220" width="210" height="210" aria-label="Stylized Ludo cross board emblem">
+            <rect x="10" y="10" width="200" height="200" rx="22" fill="#0b1220" stroke="#334155" stroke-width="2"/>
+            <!-- 4 quadrants -->
+            <rect x="22" y="22" width="72" height="72" rx="12" fill="rgba(251,113,133,0.2)" stroke="#fb7185" stroke-width="2"/>
+            <rect x="126" y="22" width="72" height="72" rx="12" fill="rgba(52,211,153,0.2)" stroke="#34d399" stroke-width="2"/>
+            <rect x="22" y="126" width="72" height="72" rx="12" fill="rgba(96,165,250,0.22)" stroke="#60a5fa" stroke-width="2"/>
+            <rect x="126" y="126" width="72" height="72" rx="12" fill="rgba(251,191,36,0.2)" stroke="#fbbf24" stroke-width="2"/>
+            <!-- Home lanes -->
+            <rect x="102" y="34" width="16" height="58" rx="4" fill="rgba(52,211,153,0.35)"/>
+            <rect x="102" y="128" width="16" height="58" rx="4" fill="rgba(96,165,250,0.35)"/>
+            <rect x="34" y="102" width="58" height="16" rx="4" fill="rgba(251,113,133,0.35)"/>
+            <rect x="128" y="102" width="58" height="16" rx="4" fill="rgba(251,191,36,0.35)"/>
+            <!-- Center finish triangles -->
+            <polygon points="94,94 126,94 110,110" fill="#34d399"/>
+            <polygon points="126,94 126,126 110,110" fill="#fbbf24"/>
+            <polygon points="126,126 94,126 110,110" fill="#60a5fa"/>
+            <polygon points="94,126 94,94 110,110" fill="#fb7185"/>
+            <!-- Tokens -->
+            <circle cx="46" cy="46" r="8" fill="#fb7185"/>
+            <circle cx="70" cy="70" r="8" fill="#fb7185"/>
+            <circle cx="150" cy="46" r="8" fill="#34d399"/>
+            <circle cx="174" cy="70" r="8" fill="#34d399"/>
+            <circle cx="46" cy="150" r="8" fill="#60a5fa"/>
+            <circle cx="70" cy="174" r="8" fill="#60a5fa"/>
+            <circle cx="150" cy="150" r="8" fill="#fbbf24"/>
+            <circle cx="174" cy="174" r="8" fill="#fbbf24"/>
+          </svg>
+          <div style="text-align:center;">
+            <div class="mono" style="font-size:12px;color:var(--cyan);">138 network txs → 41 origins → 1 clean remake</div>
+            <div class="small">Offline self-contained deck · zero external CDNs</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: PIPELINE -->
+    <section class="slide" data-notes="Click each stage to walk the audience through how REA turns a black-box game into a buildable engineering spec. Emphasize that we don't copy-paste proprietary code — we extract verified behavior, architecture, and unknowns, then write a clean-room implementation.">
+      <div class="slide-inner">
+        <span class="eyebrow">The Workflow</span>
+        <h2>How REA Turns a Shipped Game Into <span class="grad-text">Your Blueprint</span></h2>
+        <p class="lead">Click any step below to see the exact REA tool used and what it produces.</p>
+
+        <div class="grid-4 mt-3" id="pipelineCards">
+          <div class="card clickable selected" onclick="selectPipeline(0)">
+            <div class="badge b-cy">STEP 01</div>
+            <h3 class="mt-1">Capture Runtime</h3>
+            <p class="small">Launch the URL in a clean Chromium instance and record DOM, accessibility, console, &amp; network traffic.</p>
+          </div>
+          <div class="card clickable" onclick="selectPipeline(1)">
+            <div class="badge b-cy">STEP 02</div>
+            <h3 class="mt-1">Export Scripts</h3>
+            <p class="small">Save captured JS response bytes with SHA-256 digests without refetching or executing untrusted code.</p>
+          </div>
+          <div class="card clickable" onclick="selectPipeline(2)">
+            <div class="badge b-cy">STEP 03</div>
+            <h3 class="mt-1">Build Static Graph</h3>
+            <p class="small">Parse ASTs, modules, and findings into linked Evidence records separating facts from unknowns.</p>
+          </div>
+          <div class="card clickable" onclick="selectPipeline(3)">
+            <div class="badge b-obs">STEP 04</div>
+            <h3 class="mt-1">Clean-Room Build</h3>
+            <p class="small">Design and implement your own similar game from the verified spec—plus your own twists.</p>
+          </div>
+        </div>
+
+        <div class="card mt-2" id="pipelineDetail">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <h3 id="pipeTitle" style="color:var(--cyan);">Step 01 · capture_browser_scenario</h3>
+            <span class="badge b-obs" id="pipeResult">138 transactions captured</span>
+          </div>
+          <p class="small mt-1" id="pipeDesc">
+            Launches an isolated, temporary Chromium profile (zero personal cookies) on <code>https://playgama.com/export/game/ludo-world</code>, waits 6s for startup scripts to settle, and captures DOM, accessibility tree, console logs, and network response bodies.
+          </p>
+          <pre class="code-box mt-1" id="pipeCode"><span class="fn">capture_browser_scenario</span>({
+  browser: { mode: <span class="str">"launch"</span>, executable_path: <span class="str">"chrome.exe"</span> },
+  start_url: { url: <span class="str">"https://playgama.com/export/game/ludo-world"</span> },
+  actions: [{ step_id: <span class="str">"wait_game_load"</span>, action: <span class="str">"wait_for_timeout"</span>, duration_ms: <span class="num">6000</span> }],
+  capture: { at_end: [<span class="str">"dom"</span>, <span class="str">"accessibility"</span>], events: [<span class="str">"console"</span>, <span class="str">"network"</span>], network: { response_body: <span class="kw">true</span> } }
+})</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: TARGET SPOTLIGHT -->
+    <section class="slide" data-notes="Point out that every number on this slide is directly from the real REA capture performed for this meetup. We also explicitly preserve the capture Evidence IDs so anyone can audit or replay the findings.">
+      <div class="slide-inner">
+        <span class="eyebrow">Real Run · Step 1 Snapshot</span>
+        <h2>Target Spotlight: <span class="grad-text">Ludo World on Playgama</span></h2>
+        <p class="lead">
+          Observed from a single clean Chromium 159 launch (<span class="mono">11.95s</span> total wall time,
+          <span class="mono">626</span> retained events, <span class="mono">0</span> dropped).
+        </p>
+
+        <div class="grid-4 mt-3">
+          <div class="card">
+            <div class="stat-num" style="color:var(--cyan);">138</div>
+            <div class="stat-label">Network transactions (134 × 2xx, 1 × 3xx, 1 × 4xx, 2 failed)</div>
+          </div>
+          <div class="card">
+            <div class="stat-num" style="color:var(--violet);">41</div>
+            <div class="stat-label">Unique HTTP(S) origins contacted on initial load</div>
+          </div>
+          <div class="card">
+            <div class="stat-num" style="color:var(--emerald);">40 / 59</div>
+            <div class="stat-label">Script responses exported (16 exceeded 64 KiB body limit)</div>
+          </div>
+          <div class="card">
+            <div class="stat-num" style="color:var(--amber);">124 KB</div>
+            <div class="stat-label">Captured final DOM + 2.58 KB accessibility tree</div>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-2">
+          <div class="card">
+            <h3>What the Accessibility Tree Revealed</h3>
+            <ul style="margin-left:18px;margin-top:8px;display:grid;gap:6px;font-size:13.5px;color:#cbd5e1;line-height:1.45;">
+              <li>Gated behind a <span class="code-chip">button "Let's Play!"</span> landing shell</li>
+              <li><strong>Board:</strong> 4-quadrant cross shape (blue, red, green, yellow)</li>
+              <li><strong>Game Modes:</strong> <span class="code-chip">Classic</span> and <span class="code-chip">Quick</span></li>
+              <li><strong>Rules:</strong> Roll dice → advance tokens → capture sends opponent to start → reach center</li>
+              <li><strong>Meta layer:</strong> Trophy road across sessions + sub-quests for bonus rewards</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Evidence Provenance (Real REA IDs)</h3>
+            <div style="display:grid;gap:10px;margin-top:10px;">
+              <div>
+                <div class="small">Browser scenario capture (<span class="mono">capture_browser_scenario</span>)</div>
+                <span class="code-chip">ev_cfdbec58b7bc256b3ea0ef772604438d4abe7a01b41b2cc4453d5c37569daa7f</span>
+              </div>
+              <div>
+                <div class="small">Summary projection (<span class="mono">inspect_analysis_view</span>)</div>
+                <span class="code-chip">ev_74ce670571e6ddc4a61e436fad8df58b8060983e8a35c4773aae0cbd8136ea0f</span>
+              </div>
+              <div>
+                <div class="small">Static JS graph — 17 Playgama chunks (<span class="mono">analyze_javascript_application</span>)</div>
+                <span class="code-chip">ev_f323020dace775134a469e2ca512889ab703f6c5ff9c1383e6abf649f01c214a</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: NETWORK REALITY -->
+    <section class="slide" data-notes="This is the crowd-pleasing 'aha!' moment of the talk. Most people expect a free Ludo web game URL to load Ludo code. Instead, REA shows that 53.6% of all requests on load are ads, analytics, consent, and ID-sync — and 0% are the actual Ludo game engine yet! Click the filter pills to inspect the exact origins.">
+      <div class="slide-inner">
+        <span class="eyebrow">Plot Twist #1 · Network Audit</span>
+        <h2>Most of the Load Isn't Even <span class="grad-text">Ludo</span></h2>
+        <p class="lead">
+          138 initial transactions across 41 origins—before the actual game engine has even started.
+          Click a category pill to filter the exact observed origins.
+        </p>
+
+        <div class="network-layout mt-2">
+          <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:14px;">
+            <svg viewBox="0 0 220 220" width="220" height="220" aria-label="Network breakdown donut chart">
+              <circle cx="110" cy="110" r="78" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="26"/>
+              <!-- Circumference = 2 * pi * 78 = 490.09 -->
+              <!-- Ads/Tracking: 74/138 = 53.62% -> 262.8 -->
+              <circle cx="110" cy="110" r="78" fill="none" stroke="#fb7185" stroke-width="26"
+                stroke-dasharray="262.8 490.1" stroke-dashoffset="0" transform="rotate(-90 110 110)" style="cursor:pointer" onclick="filterOrigins('ads')"/>
+              <!-- Platform Wrapper: 49/138 = 35.51% -> 174.0 -->
+              <circle cx="110" cy="110" r="78" fill="none" stroke="#22d3ee" stroke-width="26"
+                stroke-dasharray="174.0 490.1" stroke-dashoffset="-262.8" transform="rotate(-90 110 110)" style="cursor:pointer" onclick="filterOrigins('platform')"/>
+              <!-- Bot Challenge: 12/138 = 8.70% -> 42.6 -->
+              <circle cx="110" cy="110" r="78" fill="none" stroke="#fbbf24" stroke-width="26"
+                stroke-dasharray="42.6 490.1" stroke-dashoffset="-436.8" transform="rotate(-90 110 110)" style="cursor:pointer" onclick="filterOrigins('challenge')"/>
+              <!-- Auth / CDN: 3/138 = 2.17% -> 10.6 -->
+              <circle cx="110" cy="110" r="78" fill="none" stroke="#a78bfa" stroke-width="26"
+                stroke-dasharray="10.6 490.1" stroke-dashoffset="-479.4" transform="rotate(-90 110 110)" style="cursor:pointer" onclick="filterOrigins('auth')"/>
+              <text x="110" y="104" text-anchor="middle" fill="#f1f5f9" font-size="30" font-weight="800">138</text>
+              <text x="110" y="124" text-anchor="middle" fill="#94a3b8" font-size="11.5" font-family="monospace">TRANSACTIONS</text>
+              <text x="110" y="142" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">0 = Game Engine</text>
+            </svg>
+            <div style="width:100%;display:grid;gap:7px;font-size:12.5px;">
+              <div style="display:flex;justify-content:space-between;"><span style="color:#fda4af;">● Ads / Analytics / Consent</span><span class="mono">74 (53.6%)</span></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:#67e8f9;">● Playgama Wrapper</span><span class="mono">49 (35.5%)</span></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:#fcd34d;">● Cloudflare Challenge</span><span class="mono">12 (8.7%)</span></div>
+              <div style="display:flex;justify-content:space-between;"><span style="color:#c4b5fd;">● Auth / CDN</span><span class="mono">3 (2.2%)</span></div>
+              <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:6px;"><span style="color:#6ee7b7;">● Actual Ludo Engine</span><span class="mono">0 (0.0%)</span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="pill-row" id="originFilters">
+              <button class="pill active" onclick="filterOrigins('all')">All (41)</button>
+              <button class="pill" onclick="filterOrigins('ads')">Ads &amp; Tracking (33)</button>
+              <button class="pill" onclick="filterOrigins('platform')">Playgama (4)</button>
+              <button class="pill" onclick="filterOrigins('challenge')">Cloudflare (2)</button>
+              <button class="pill" onclick="filterOrigins('auth')">Auth / CDN (2)</button>
+            </div>
+            <div class="origin-list mt-2" id="originList"></div>
+            <p class="small mt-1">
+              Note: <span class="mono">challenges.cloudflare.com</span> loaded passively in the page background.
+              REA does <strong>not</strong> click through, solve, or bypass anti-bot challenges.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: WRAPPER ARCHITECTURE -->
+    <section class="slide" data-notes="Here we show the exact static analysis result from REA's analyze_javascript_application on the 17 exported Playgama chunks (356,116 bytes, 92,776 AST nodes, 85 module nodes, 996 findings, 0 parse failures). Highlight ts.3b19adf1a1.js showing initGameFrame and postMessage bridge — proving we hit the wrapper layer, not the Ludo engine itself.">
+      <div class="slide-inner">
+        <span class="eyebrow">Plot Twist #2 · Static Graph</span>
+        <h2>Inside the <span class="grad-text">Wrapper-vs-Game</span> Boundary</h2>
+        <p class="lead">
+          Running <span class="code-chip">analyze_javascript_application</span> on the 17 exported
+          <span class="mono">static.playgama.com</span> chunks mapped the shell cleanly—zero parse failures.
+        </p>
+
+        <div class="grid-4 mt-2">
+          <div class="card"><div class="stat-num" style="color:var(--cyan);">17</div><div class="stat-label">JS chunks analyzed (356,116 bytes)</div></div>
+          <div class="card"><div class="stat-num" style="color:var(--violet);">92,776</div><div class="stat-label">AST nodes visited (0 parse errors)</div></div>
+          <div class="card"><div class="stat-num" style="color:var(--emerald);">85</div><div class="stat-label">Application graph module nodes</div></div>
+          <div class="card"><div class="stat-num" style="color:var(--amber);">996</div><div class="stat-label">Static observations &amp; findings</div></div>
+        </div>
+
+        <div class="card mt-2">
+          <svg viewBox="0 0 980 175" width="100%" style="max-height:190px;" aria-label="Playgama export wrapper architecture diagram">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/>
+              </marker>
+            </defs>
+            <!-- Host Page -->
+            <rect x="14" y="28" width="210" height="118" rx="14" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+            <text x="119" y="58" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="700">Host Embed Site</text>
+            <text x="119" y="80" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">window.parent</text>
+            <text x="119" y="106" text-anchor="middle" fill="#67e8f9" font-size="10.5" font-family="monospace">receives "close"</text>
+            <text x="119" y="122" text-anchor="middle" fill="#67e8f9" font-size="10.5" font-family="monospace">via postMessage</text>
+
+            <line x1="296" y1="87" x2="228" y2="87" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr)"/>
+            <text x="262" y="76" text-anchor="middle" fill="#67e8f9" font-size="10" font-family="monospace">postMessage</text>
+
+            <!-- Playgama Wrapper -->
+            <rect x="300" y="18" width="320" height="138" rx="14" fill="rgba(34,211,238,0.1)" stroke="#22d3ee" stroke-width="2"/>
+            <text x="460" y="45" text-anchor="middle" fill="#67e8f9" font-size="13" font-weight="700">Playgama Export Wrapper</text>
+            <text x="460" y="65" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">ts.3b19adf1a1.js · o7.80e3adb716.js</text>
+            <rect x="322" y="80" width="276" height="32" rx="8" fill="#060a12" stroke="rgba(34,211,238,0.35)"/>
+            <text x="460" y="100" text-anchor="middle" fill="#a5f3fc" font-size="11" font-family="monospace">initGameFrame({game, gameUrl, adConfig})</text>
+            <text x="460" y="135" text-anchor="middle" fill="#94a3b8" font-size="10.5">Ads · Telemetry · Consent · "Let's Play!" gate</text>
+
+            <line x1="622" y1="87" x2="692" y2="87" stroke="#22d3ee" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arr)"/>
+            <text x="657" y="76" text-anchor="middle" fill="#fbbf24" font-size="10" font-family="monospace">on click</text>
+
+            <!-- Game Frame -->
+            <rect x="698" y="28" width="266" height="118" rx="14" fill="rgba(251,113,133,0.08)" stroke="#fb7185" stroke-width="1.8" stroke-dasharray="6 5"/>
+            <text x="831" y="58" text-anchor="middle" fill="#fda4af" font-size="13" font-weight="700">Ludo World Game Frame</text>
+            <text x="831" y="80" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">NOT loaded in Step 1</text>
+            <text x="831" y="106" text-anchor="middle" fill="#94a3b8" font-size="10.5">Engine, RNG, AI weights &amp; assets</text>
+            <text x="831" y="122" text-anchor="middle" fill="#fda4af" font-size="10.5" font-weight="700">Status: UNKNOWN (not bypassed)</text>
+          </svg>
+        </div>
+
+        <pre class="code-box mt-2"><span class="cm">// Observed verbatim pattern in static.playgama.com/p-static/static/js/async/ts.3b19adf1a1.js</span>
+<span class="fn">window.parent?.postMessage</span>({ playgama_export: { type: <span class="str">"close"</span> } }, <span class="str">"*"</span>);
+D.<span class="fn">initGameFrame</span>({ game: F.value, gameUrl: e, adConfig: L.value, adService: O });</pre>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: EVIDENCE LEDGER -->
+    <section class="slide" data-notes="This slide teaches the audience REA's golden rule: NEVER blur observation with guesswork. Every claim gets tagged Observed, Derived, or Unknown. That's what separates rigorous reverse engineering from speculation.">
+      <div class="slide-inner">
+        <span class="eyebrow">Evidence Discipline</span>
+        <h2><span class="grad-text">Observed</span> vs. Derived vs. Unknown</h2>
+        <p class="lead">
+          Good RE never pretends to know what wasn't captured. Filter our real Ludo World finding ledger:
+        </p>
+
+        <div class="pill-row mt-2" id="ledgerFilters">
+          <button class="pill active" onclick="filterLedger('all')">All (9)</button>
+          <button class="pill" onclick="filterLedger('observed')">Observed</button>
+          <button class="pill" onclick="filterLedger('derived')">Derived</button>
+          <button class="pill" onclick="filterLedger('unknown')">Unknown</button>
+        </div>
+
+        <div class="card mt-2" style="padding:8px 14px;overflow-x:auto;">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th style="width:110px;">Status</th>
+                <th style="width:240px;">Claim / Component</th>
+                <th>Evidence Basis</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: CLEAN-ROOM DESIGN -->
+    <section class="slide" data-notes="Now we pivot from analysis to building! Explain how we take the observed Ludo World design rules (4-color cross board, Classic/Quick modes, dice roll, capture sends home, sub-quests, trophy road) and architect our own clean-room HTML5 Canvas game — zero copied code, zero ads, zero external dependencies.">
+      <div class="slide-inner">
+        <span class="eyebrow">From Spec → Code</span>
+        <h2>Architecting Our Clean-Room <span class="grad-text">LudoForge</span></h2>
+        <p class="lead">
+          We keep the core gameplay loop we verified, drop all 33 ad/tracking origins, and add
+          meetup-friendly features like <strong>Auto-Play</strong> &amp; <strong>Cell X-Ray</strong>.
+        </p>
+
+        <div class="grid-3 mt-3">
+          <div class="card">
+            <div class="badge b-cy">MODULE 01</div>
+            <h3 class="mt-1">15×15 Cross Topology</h3>
+            <p class="small">A 52-cell outer ring loop, 4 colored 5-cell home lanes, and 8 safe star cells stored as pure coordinate arrays.</p>
+            <div class="mono small mt-1" style="color:var(--cyan);">ring[52] · home[4][5] · safe = Set(8)</div>
+          </div>
+          <div class="card">
+            <div class="badge b-obs">MODULE 02</div>
+            <h3 class="mt-1">Turn &amp; Capture Rules</h3>
+            <p class="small"><strong>Quick Mode</strong>: 2 tokens, enter on 1 or 6. <strong>Classic Mode</strong>: 4 tokens, enter on 6. Captures reset opponent &amp; grant a bonus roll.</p>
+            <div class="mono small mt-1" style="color:var(--emerald);">exact finish · 6 = bonus turn</div>
+          </div>
+          <div class="card">
+            <div class="badge b-der">MODULE 03</div>
+            <h3 class="mt-1">Heuristic Bot AI</h3>
+            <p class="small">Scores each legal move: <strong>+100</strong> finish, <strong>+80</strong> capture, <strong>+50</strong> leave base, <strong>+20</strong> safe cell, <strong>+progress</strong>.</p>
+            <div class="mono small mt-1" style="color:var(--amber);">100% transparent &amp; tunable</div>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-2">
+          <div class="card">
+            <h3>Observed Meta Features We Rebuilt</h3>
+            <ul style="margin-left:18px;margin-top:8px;display:grid;gap:6px;font-size:13.5px;color:#cbd5e1;">
+              <li><strong>Sub-Quests:</strong> Live checklist (Roll a 6, Leave Base, Capture a Bot, Finish a Token)</li>
+              <li><strong>Trophy Road:</strong> XP progress persisted locally in <span class="code-chip">localStorage</span></li>
+              <li><strong>Modes:</strong> Instant switch between <span class="code-chip">Quick</span> and <span class="code-chip">Classic</span></li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Our Custom Developer Twists</h3>
+            <ul style="margin-left:18px;margin-top:8px;display:grid;gap:6px;font-size:13.5px;color:#cbd5e1;">
+              <li><strong>Board X-Ray Toggle:</strong> Overlay cell indices &amp; safe star borders live on stage</li>
+              <li><strong>Auto-Play Demo Button:</strong> Let all 4 players race automatically while you speak</li>
+              <li><strong>Live Rules Log:</strong> Shows every roll, capture, bonus turn &amp; AI decision</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: LIVE PLAYABLE LUDOFORGE -->
+    <section class="slide" data-notes="Demo time! Click Roll Dice (or hit Auto-Play so the bots race while you talk!). Toggle Quick vs Classic to show both modes from Ludo World, and toggle X-Ray to show the underlying 52-cell ring array and safe squares.">
+      <div class="slide-inner">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+          <div>
+            <span class="eyebrow" style="margin-bottom:6px;">Live Clean-Room Demo · 0 External Requests</span>
+            <h2 style="margin-bottom:0;">Play <span class="grad-text">LudoForge</span> Right Now</h2>
+          </div>
+          <div class="pill-row">
+            <button class="pill active" id="modeQuickBtn" onclick="setGameMode('quick')">Quick (2 tokens)</button>
+            <button class="pill" id="modeClassicBtn" onclick="setGameMode('classic')">Classic (4 tokens)</button>
+            <button class="pill" id="xrayBtn" onclick="toggleXray()">X-Ray Indices</button>
+            <button class="pill" id="autoBtn" onclick="toggleAutoPlay()">Auto-Play</button>
+            <button class="pill" onclick="resetGame()">Reset</button>
+          </div>
+        </div>
+
+        <div class="ludo-layout">
+          <div class="board-wrap">
+            <canvas id="ludoCanvas" width="450" height="450" aria-label="Interactive LudoForge game board"></canvas>
+          </div>
+
+          <div style="display:grid;gap:12px;min-width:0;">
+            <div class="card" style="padding:14px 16px;">
+              <div style="display:flex;align-items:center;gap:14px;">
+                <div class="dice-box" id="diceBox">—</div>
+                <div style="flex:1;min-width:0;">
+                  <div id="turnLabel" style="font-size:15px;font-weight:800;color:#60a5fa;">Your Turn (Blue)</div>
+                  <div id="statusLabel" class="small">Press Roll Dice to start!</div>
+                </div>
+                <button class="btn btn-primary" id="rollBtn" onclick="onRollClick()">Roll Dice 🎲</button>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;font-size:11.5px;" id="scoreStrip"></div>
+            </div>
+
+            <div class="card" style="padding:12px 14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <h3 style="margin:0;font-size:13.5px;">Trophy Road (localStorage)</h3>
+                <span class="mono small" id="xpLabel" style="color:var(--amber);">0 / 200 XP</span>
+              </div>
+              <div class="xp-bar"><div class="xp-fill" id="xpFill"></div></div>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px;" id="questList"></div>
+            </div>
+
+            <div class="card" style="padding:10px 12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span class="mono" style="font-size:11px;color:var(--muted);">LIVE ENGINE EVENT LOG</span>
+                <span class="badge b-obs">LOCAL ONLY</span>
+              </div>
+              <div class="event-log" id="eventLog"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: COMPARISON -->
+    <section class="slide" data-notes="Compare what REA revealed about the Playgama embed wrapper vs our clean-room LudoForge build. Stress that this isn't attacking Playgama (free ad-supported portals need ads to monetize!) — it's showing why analyzing before rebuilding gives developers total clarity and control.">
+      <div class="slide-inner">
+        <span class="eyebrow">Side-by-Side Comparison</span>
+        <h2>Portal Wrapper Embed vs. <span class="grad-text">Clean-Room Build</span></h2>
+        <p class="lead">
+          Same core cross-board Ludo loop—completely different runtime footprint, privacy posture, and hackability.
+        </p>
+
+        <div class="grid-2 mt-3">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3 style="color:#fda4af;">playgama.com/export/game/ludo-world</h3>
+              <span class="badge b-unk">WRAPPER</span>
+            </div>
+            <div class="mt-2" style="display:grid;gap:14px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>External origins on load</span><strong class="mono">41</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--rose);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>Network requests on load</span><strong class="mono">138</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--amber);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>Ads / Analytics / ID-Sync calls</span><strong class="mono">74</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:100%;background:#f97316;"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>Moddable source &amp; custom rules</span><strong class="mono">Closed</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:8%;background:var(--dim);"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="border-color:rgba(52,211,153,0.4);">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3 style="color:#6ee7b7;">LudoForge (Clean-Room Remake)</h3>
+              <span class="badge b-obs">OUR BUILD</span>
+            </div>
+            <div class="mt-2" style="display:grid;gap:14px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>External origins on load</span><strong class="mono">0</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:2%;background:var(--emerald);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>Network requests on load</span><strong class="mono">0</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:2%;background:var(--emerald);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>Ads / Analytics / ID-Sync calls</span><strong class="mono">0</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:2%;background:var(--emerald);"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:13px;"><span>Moddable source &amp; custom rules</span><strong class="mono">100% Open</strong></div>
+                <div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--emerald);"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="small mt-2">
+          Note: Free web game portals use ad SDKs to fund hosting—showing this contrast simply highlights what you get when you inspect a target carefully and build your own lightweight implementation.
+        </p>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: TAKEAWAYS -->
+    <section class="slide" data-notes="Close strong! Remind everyone they can apply the exact same REA workflow to their own apps, APKs, Electron bundles, Unity/IL2CPP builds, or web games. Open the floor for Q&A — and leave Slide 8 one click away if someone wants to play another round!">
+      <div class="slide-inner">
+        <span class="eyebrow">Key Takeaways &amp; Next Steps</span>
+        <h2>Run This Workflow on <span class="grad-text">Any Simple Game</span></h2>
+        <p class="lead">
+          Same 4-step pattern works across browser games, Android APKs, Electron apps, and small native binaries.
+        </p>
+
+        <div class="grid-3 mt-3">
+          <div class="card">
+            <h3>1. Browser / HTML5 Games</h3>
+            <p class="small mt-1"><span class="code-chip">capture_browser_scenario</span> → <span class="code-chip">export_web_scripts</span> → <span class="code-chip">analyze_javascript_application</span></p>
+            <p class="small mt-1">Best for quick live talks—fast screenshots, network breakdown, &amp; wrapper detection.</p>
+          </div>
+          <div class="card">
+            <h3>2. Android / Desktop Games</h3>
+            <p class="small mt-1"><span class="code-chip">inspect_android_package</span> · <span class="code-chip">inspect_il2cpp_metadata</span> · <span class="code-chip">inspect_managed_artifact</span></p>
+            <p class="small mt-1">Uncover permissions, SDKs, game classes, and metadata directly from local packages.</p>
+          </div>
+          <div class="card">
+            <h3>3. Respect Boundaries</h3>
+            <p class="small mt-1">Inspect games you own or are authorized to study. Label <strong>Observed / Derived / Unknown</strong>, and never bypass auth or bot challenges.</p>
+          </div>
+        </div>
+
+        <div class="card mt-2" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
+          <div>
+            <h3>Great Follow-Up Meetup Demos</h3>
+            <div class="pill-row mt-1">
+              <span class="badge b-cy">Snake</span>
+              <span class="badge b-cy">2048</span>
+              <span class="badge b-cy">Minesweeper</span>
+              <span class="badge b-cy">Tetris</span>
+              <span class="badge b-cy">Flappy Bird</span>
+              <span class="badge b-obs">Questions?</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <button class="btn" onclick="goSlide(7)">Replay LudoForge 🎲</button>
+            <button class="btn btn-primary" onclick="goSlide(0)">Back to Start ↺</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="deck-footer">
+    <div class="nav-group">
+      <button class="btn" id="prevBtn" onclick="stepSlide(-1)">← Prev</button>
+      <span class="counter" id="slideCounter">01 / 10</span>
+      <button class="btn" id="nextBtn" onclick="stepSlide(1)">Next →</button>
+    </div>
+    <div class="dots" id="dotNav"></div>
+    <div class="nav-group">
+      <button class="btn" onclick="toggleNotes()">Notes (N)</button>
+      <button class="btn" onclick="toggleFullscreen()">Fullscreen (F)</button>
+    </div>
+  </footer>
+
+  <aside class="notes-drawer" id="notesDrawer">
+    <h4>
+      <span>Presenter Notes</span>
+      <button class="btn" style="padding:2px 8px;font-size:11px;" onclick="toggleNotes()">✕</button>
+    </h4>
+    <p id="notesText"></p>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // 1. SLIDE NAVIGATION, NOTES & FULLSCREEN
+    // =========================================================================
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    let currentSlide = 0;
+
+    const dotNav = document.getElementById("dotNav");
+    slides.forEach((_, idx) => {
+      const b = document.createElement("button");
+      b.className = "dot" + (idx === 0 ? " active" : "");
+      b.title = "Slide " + (idx + 1);
+      b.onclick = () => goSlide(idx);
+      dotNav.appendChild(b);
+    });
+
+    function goSlide(idx) {
+      const next = Math.max(0, Math.min(slides.length - 1, idx));
+      slides.forEach((s, i) => {
+        s.classList.remove("active", "prev");
+        if (i === next) s.classList.add("active");
+        else if (i < next) s.classList.add("prev");
+      });
+      currentSlide = next;
+      document.querySelectorAll(".dot").forEach((d, i) => d.classList.toggle("active", i === next));
+      document.getElementById("slideCounter").textContent =
+        String(next + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+      document.getElementById("progressFill").style.width = ((next + 1) / slides.length) * 100 + "%";
+      document.getElementById("prevBtn").disabled = next === 0;
+      document.getElementById("nextBtn").disabled = next === slides.length - 1;
+      document.getElementById("notesText").textContent = slides[next].dataset.notes || "";
+      if (next !== 7 && autoPlay) stopAutoPlay();
+      if (next === 7) drawBoard();
+    }
+
+    function stepSlide(delta) { goSlide(currentSlide + delta); }
+
+    function toggleNotes() {
+      document.getElementById("notesDrawer").classList.toggle("open");
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      if (e.key === "ArrowRight" || e.key === "PageDown") stepSlide(1);
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") stepSlide(-1);
+      else if (e.key === "n" || e.key === "N") toggleNotes();
+      else if (e.key === "f" || e.key === "F") toggleFullscreen();
+      else if (e.key === " " && currentSlide !== 7) { e.preventDefault(); stepSlide(1); }
+      else if (e.key >= "1" && e.key <= "9") goSlide(Number(e.key) - 1);
+      else if (e.key === "0") goSlide(9);
+    });
+
+    // =========================================================================
+    // 2. SLIDE 2 — INTERACTIVE PIPELINE STEPS
+    // =========================================================================
+    const pipelineData = [
+      {
+        title: "Step 01 · capture_browser_scenario",
+        result: "138 transactions captured",
+        desc: "Launches an isolated, temporary Chromium profile (zero personal cookies) on https://playgama.com/export/game/ludo-world, waits 6s for startup scripts to settle, and captures DOM, accessibility tree, console logs, and network response bodies.",
+        code: `capture_browser_scenario({\n  browser: { mode: "launch", executable_path: "chrome.exe" },\n  start_url: { url: "https://playgama.com/export/game/ludo-world" },\n  actions: [{ step_id: "wait_game_load", action: "wait_for_timeout", duration_ms: 6000 }],\n  capture: { at_end: ["dom", "accessibility"], events: ["console", "network"], network: { response_body: true } }\n})`
+      },
+      {
+        title: "Step 02 · export_web_scripts",
+        result: "40 / 59 scripts exported",
+        desc: "Writes the already-captured JavaScript bytes to disk with a SHA-256 manifest—without refetching from the internet or executing anything. 16 scripts hit the 64 KiB retained-body limit, explicitly recorded as unavailable.",
+        code: `export_web_scripts({\n  capture: { kind: "retained-evidence", evidence_id: "ev_cfdbec58...daa7f" },\n  output_directory: ".../ludo-world-captured-scripts"\n})\n// → 18 Playgama files + third-party scripts + digest-verified manifest`
+      },
+      {
+        title: "Step 03 · analyze_javascript_application",
+        result: "85 modules · 996 findings",
+        desc: "Parses all 17 static.playgama.com JS chunks (356,116 bytes, 92,776 AST nodes, 0 parse failures). Reveals initGameFrame() and the window.parent.postMessage close bridge—proving we observed the wrapper, not the inner game.",
+        code: `analyze_javascript_application({\n  input_path: ".../origins/d6e2d453...b373",\n  semantic_analysis: "structure-only",\n  detail: "summary"\n})\n// → Evidence ev_f323020d...c214a (0 parse failures)`
+      },
+      {
+        title: "Step 04 · Clean-Room Remake (LudoForge)",
+        result: "0 external origins · playable",
+        desc: "Using only the verified rules (4-quadrant cross board, Classic & Quick modes, capture resets opponent, sub-quests, trophy road), we build our own independent HTML5 Canvas Ludo game right on Slide 8—zero trackers, 100% ours to customize.",
+        code: `// LudoForge architecture (Slide 8)\nring[52]      // pure outer cross-board track\nhomeLanes[4]  // 5-cell final columns per color\nsafeCells     // Set of 8 protected star squares\nbotScoreMove  // finish > capture > leave base > safe advance`
+      }
+    ];
+
+    function selectPipeline(i) {
+      document.querySelectorAll("#pipelineCards .card").forEach((c, idx) => c.classList.toggle("selected", idx === i));
+      const d = pipelineData[i];
+      document.getElementById("pipeTitle").textContent = d.title;
+      document.getElementById("pipeResult").textContent = d.result;
+      document.getElementById("pipeDesc").textContent = d.desc;
+      document.getElementById("pipeCode").textContent = d.code;
+    }
+
+    // =========================================================================
+    // 3. SLIDE 4 — REAL OBSERVED ORIGINS (41 UNIQUE ORIGINS, 138 TXs)
+    // =========================================================================
+    const observedOrigins = [
+      ["static.playgama.com", 35, "platform"],
+      ["fundingchoicesmessages.google.com", 18, "ads"],
+      ["challenges.cloudflare.com", 11, "challenge"],
+      ["bat.bing.com", 8, "ads"],
+      ["playgama.com", 6, "platform"],
+      ["securepubads.g.doubleclick.net", 6, "ads"],
+      ["www.google.com", 5, "ads"],
+      ["gtm.playgama.com", 4, "platform"],
+      ["api.playgama.com", 4, "platform"],
+      ["id5-sync.com", 3, "ads"],
+      ["pagead2.googlesyndication.com", 3, "ads"],
+      ["ep2.adtrafficquality.google", 3, "ads"],
+      ["accounts.google.com", 2, "auth"],
+      ["www.google.co.in", 2, "ads"],
+      ["ep1.adtrafficquality.google", 2, "ads"],
+      ["imasdk.googleapis.com", 1, "ads"],
+      ["cdn.jsdelivr.net", 1, "auth"],
+      ["cdn.id5-sync.com", 1, "ads"],
+      ["cm.g.doubleclick.net", 1, "ads"],
+      ["cdn.mgaru.dev", 1, "ads"],
+      ["tags.crwdcntrl.net", 1, "ads"],
+      ["static.criteo.net", 1, "ads"],
+      ["dmp.im-apps.net", 1, "ads"],
+      ["ads.pubmatic.com", 1, "ads"],
+      ["cdn.fusion-platform.com", 1, "ads"],
+      ["ident.mygaru.com", 1, "ads"],
+      ["spadsync.com", 1, "ads"],
+      ["bcp.crwdcntrl.net", 1, "ads"],
+      ["ups.im-apps.net", 1, "ads"],
+      ["analytics.id5-tech.io", 1, "ads"],
+      ["*.safeframe.googlesyndication.com", 1, "ads"],
+      ["image6.pubmatic.com", 1, "ads"],
+      ["lbs.eu-1-id5-sync.com", 1, "ads"],
+      ["lb.eu-1-id5-sync.com", 1, "ads"],
+      ["www.googletagmanager.com", 1, "ads"],
+      ["ad.doubleclick.net", 1, "ads"],
+      ["gumi.criteo.com", 1, "ads"],
+      ["brunhild.challenges.cloudflare.com", 1, "challenge"],
+      ["googleads.g.doubleclick.net", 1, "ads"],
+      ["analytics.google.com", 1, "ads"],
+      ["stats.g.doubleclick.net", 1, "ads"]
+    ];
+
+    function filterOrigins(cat) {
+      document.querySelectorAll("#originFilters .pill").forEach(p => {
+        const m = p.getAttribute("onclick").includes("'" + cat + "'");
+        p.classList.toggle("active", m);
+      });
+      const list = document.getElementById("originList");
+      const rows = cat === "all" ? observedOrigins : observedOrigins.filter(o => o[2] === cat);
+      const colorMap = { platform: "#22d3ee", ads: "#fb7185", challenge: "#fbbf24", auth: "#a78bfa" };
+      list.innerHTML = rows.map(([host, cnt, c]) =>
+        `<div class="origin-item"><span class="origin-name" title="${host}"><span style="color:${colorMap[c]};">●</span> ${host}</span><span class="origin-count">${cnt}</span></div>`
+      ).join("");
+    }
+    filterOrigins("all");
+
+    // =========================================================================
+    // 4. SLIDE 6 — EVIDENCE LEDGER
+    // =========================================================================
+    const ledgerItems = [
+      ["observed", "138 network txs across 41 origins", "capture_browser_scenario (ev_cfdbec58...daa7f), Chromium 159 launch, 11.95s window."],
+      ["observed", "Playgama wrapper bridge", "ts.3b19adf1a1.js calls initGameFrame(...) & window.parent.postMessage({playgama_export:{type:'close'}},'*')."],
+      ["observed", "4-quadrant board & 2 modes", "Final accessibility tree lists Blue/Red/Green/Yellow cross board, Classic & Quick modes."],
+      ["observed", "Core dice & capture rules", "Page documentation states dice roll advances token; landing on opponent sends it back to start."],
+      ["observed", "Trophy road & sub-quests", "Page metadata & accessibility tree describe cross-session trophy road and bonus sub-quests."],
+      ["observed", "17 wrapper JS chunks parsed", "analyze_javascript_application (ev_f323020d...c214a): 356,116 B, 92,776 AST nodes, 85 modules, 996 findings."],
+      ["derived", "74 / 138 txs are ads / analytics", "Origin classification of the 138 captured requests (53.6% ad-tech, consent, telemetry, ID-sync)."],
+      ["unknown", "Inner Ludo World engine & assets", "Not loaded prior to clicking 'Let's Play!'; Cloudflare challenge also stayed untouched."],
+      ["unknown", "Exact RNG, AI weights & 16 large JS files", "16 script bodies hit the 64 KiB budget; inner game scripts were never executed or observed."]
+    ];
+
+    function filterLedger(kind) {
+      document.querySelectorAll("#ledgerFilters .pill").forEach(p => {
+        p.classList.toggle("active", p.getAttribute("onclick").includes("'" + kind + "'"));
+      });
+      const rows = kind === "all" ? ledgerItems : ledgerItems.filter(r => r[0] === kind);
+      const cls = { observed: "b-obs", derived: "b-der", unknown: "b-unk" };
+      document.getElementById("ledgerBody").innerHTML = rows.map(([st, claim, basis]) =>
+        `<tr><td><span class="badge ${cls[st]}">${st.toUpperCase()}</span></td><td><strong>${claim}</strong></td><td class="small">${basis}</td></tr>`
+      ).join("");
+    }
+    filterLedger("all");
+
+    // =========================================================================
+    // 5. SLIDE 8 — PLAYABLE CLEAN-ROOM LUDO ("LUDOFORGE")
+    // =========================================================================
+    const CELL = 30; // 15 * 30 = 450px
+    const canvas = document.getElementById("ludoCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Standard 52-cell clockwise outer ring on a 15x15 grid
+    const RING = [
+      // Starting at Red start (1,6) going right -> around board clockwise
+      [1,6],[2,6],[3,6],[4,6],[5,6],
+      [6,5],[6,4],[6,3],[6,2],[6,1],[6,0],
+      [7,0],[8,0],
+      [8,1],[8,2],[8,3],[8,4],[8,5],
+      [9,6],[10,6],[11,6],[12,6],[13,6],[14,6],
+      [14,7],[14,8],
+      [13,8],[12,8],[11,8],[10,8],[9,8],
+      [8,9],[8,10],[8,11],[8,12],[8,13],[8,14],
+      [7,14],[6,14],
+      [6,13],[6,12],[6,11],[6,10],[6,9],
+      [5,8],[4,8],[3,8],[2,8],[1,8],[0,8],
+      [0,7],[0,6]
+    ];
+
+    const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+
+    const PLAYERS = [
+      { id: 0, name: "Blue (You)", short: "Blue", color: "#3b82f6", soft: "#1e3a8a", light: "#93c5fd", startIdx: 39, isBot: false,
+        homeCoords: [[1,10],[4,10],[1,13],[4,13]],
+        lane: [[7,13],[7,12],[7,11],[7,10],[7,9]] },
+      { id: 1, name: "Red Bot", short: "Red", color: "#f43f5e", soft: "#881337", light: "#fda4af", startIdx: 0, isBot: true,
+        homeCoords: [[1,1],[4,1],[1,4],[4,4]],
+        lane: [[1,7],[2,7],[3,7],[4,7],[5,7]] },
+      { id: 2, name: "Green Bot", short: "Green", color: "#10b981", soft: "#064e3b", light: "#6ee7b7", startIdx: 13, isBot: true,
+        homeCoords: [[10,1],[13,1],[10,4],[13,4]],
+        lane: [[7,1],[7,2],[7,3],[7,4],[7,5]] },
+      { id: 3, name: "Yellow Bot", short: "Yellow", color: "#f59e0b", soft: "#78350f", light: "#fcd34d", startIdx: 26, isBot: true,
+        homeCoords: [[10,10],[13,10],[10,13],[13,13]],
+        lane: [[13,7],[12,7],[11,7],[10,7],[9,7]] }
+    ];
+
+    let gameMode = "quick"; // quick = 2 tokens (leave on 1 or 6), classic = 4 tokens (leave on 6)
+    let showXray = false;
+    let autoPlay = false;
+    let autoTimer = null;
+
+    let tokens = []; // tokens[playerId][tokenIdx] = progress (-1 base, 0..50 ring, 51..55 home lane, 56 finished)
+    let turn = 0;
+    let dice = null;
+    let awaitingMove = false;
+    let legalMoves = [];
+    let winner = null;
+    let rolling = false;
+
+    // Local meta progress (sub-quests + trophy road)
+    const XP_KEY = "ludoforge_meetup_xp_v1";
+    let xp = Number.parseInt(localStorage.getItem(XP_KEY) || "0", 10) || 0;
+    let quests = {
+      roll6: { label: "Roll a 6", done: false, reward: 20 },
+      leave: { label: "Exit Base", done: false, reward: 15 },
+      capture: { label: "Capture a Token", done: false, reward: 40 },
+      finish: { label: "Reach Center", done: false, reward: 60 }
+    };
+
+    function logMsg(msg) {
+      const box = document.getElementById("eventLog");
+      const line = document.createElement("div");
+      line.textContent = "› " + msg;
+      box.prepend(line);
+      while (box.children.length > 24) box.lastChild.remove();
+    }
+
+    function addXp(amount, questKey) {
+      if (questKey && quests[questKey] && !quests[questKey].done) {
+        quests[questKey].done = true;
+        amount += quests[questKey].reward;
+        logMsg(`Sub-quest done: ${quests[questKey].label} (+${quests[questKey].reward} XP)`);
+      }
+      xp += amount;
+      try { localStorage.setItem(XP_KEY, String(xp)); } catch {}
+      updateMetaUI();
+    }
+
+    function updateMetaUI() {
+      const level = Math.floor(xp / 200) + 1;
+      const into = xp % 200;
+      document.getElementById("xpLabel").textContent = `Lv.${level} · ${into} / 200 XP`;
+      document.getElementById("xpFill").style.width = `${(into / 200) * 100}%`;
+      document.getElementById("questList").innerHTML = Object.values(quests).map(q =>
+        `<div class="quest-row ${q.done ? "done" : ""}"><span>${q.done ? "✓" : "○"} ${q.label}</span><span class="mono">+${q.reward}</span></div>`
+      ).join("");
+    }
+
+    function resetGame() {
+      stopAutoPlay();
+      const count = gameMode === "quick" ? 2 : 4;
+      tokens = PLAYERS.map(() => Array(count).fill(-1));
+      turn = 0;
+      dice = null;
+      awaitingMove = false;
+      legalMoves = [];
+      winner = null;
+      rolling = false;
+      document.getElementById("diceBox").textContent = "—";
+      document.getElementById("eventLog").innerHTML = "";
+      logMsg(`New ${gameMode.toUpperCase()} match (${count} tokens each).`);
+      updateTurnUI("Press Roll Dice to start!");
+      updateMetaUI();
+      drawBoard();
+    }
+
+    function setGameMode(m) {
+      gameMode = m;
+      document.getElementById("modeQuickBtn").classList.toggle("active", m === "quick");
+      document.getElementById("modeClassicBtn").classList.toggle("active", m === "classic");
+      resetGame();
+    }
+
+    function toggleXray() {
+      showXray = !showXray;
+      document.getElementById("xrayBtn").classList.toggle("active", showXray);
+      drawBoard();
+    }
+
+    function stopAutoPlay() {
+      autoPlay = false;
+      clearTimeout(autoTimer);
+      autoTimer = null;
+      document.getElementById("autoBtn").classList.remove("active");
+    }
+
+    function toggleAutoPlay() {
+      autoPlay = !autoPlay;
+      document.getElementById("autoBtn").classList.toggle("active", autoPlay);
+      if (autoPlay && !winner) scheduleAuto();
+      else { clearTimeout(autoTimer); autoTimer = null; }
+    }
+
+    function scheduleAuto() {
+      clearTimeout(autoTimer);
+      if (!autoPlay || winner !== null) return;
+      autoTimer = setTimeout(() => {
+        if (!autoPlay || winner !== null) return;
+        if (!awaitingMove) rollDice();
+        else {
+          const choice = pickBotMove(turn, legalMoves, dice);
+          moveToken(turn, choice);
+        }
+      }, 360);
+    }
+
+    function getRingIndex(pIdx, progress) {
+      if (progress < 0 || progress > 50) return -1;
+      return (PLAYERS[pIdx].startIdx + progress) % 52;
+    }
+
+    function getTokenGridCoord(pIdx, tIdx, progress) {
+      const p = PLAYERS[pIdx];
+      if (progress === -1) return p.homeCoords[tIdx];
+      if (progress >= 0 && progress <= 50) return RING[getRingIndex(pIdx, progress)];
+      if (progress >= 51 && progress <= 55) return p.lane[progress - 51];
+      // Finished center offset
+      const offsets = [[6.6, 7.6], [6.4, 7.0], [7.0, 6.4], [7.6, 7.0]];
+      const o = offsets[pIdx];
+      return [o[0] + (tIdx % 2 === 0 ? -0.18 : 0.18), o[1] + (tIdx < 2 ? -0.12 : 0.12)];
+    }
+
+    function getLegalMoves(pIdx, rollVal) {
+      const canExit = gameMode === "quick" ? (rollVal === 1 || rollVal === 6) : (rollVal === 6);
+      const moves = [];
+      tokens[pIdx].forEach((prog, idx) => {
+        if (prog === -1) { if (canExit) moves.push(idx); }
+        else if (prog < 56 && prog + rollVal <= 56) moves.push(idx);
+      });
+      return moves;
+    }
+
+    function pickBotMove(pIdx, moves, rollVal) {
+      let best = moves[0];
+      let bestScore = -999;
+      for (const m of moves) {
+        const cur = tokens[pIdx][m];
+        const next = cur === -1 ? 0 : cur + rollVal;
+        let score = next;
+        if (next === 56) score += 120;
+        if (cur === -1) score += 60;
+        const rIdx = getRingIndex(pIdx, next);
+        if (rIdx !== -1 && SAFE_INDICES.has(rIdx)) score += 22;
+        if (rIdx !== -1 && !SAFE_INDICES.has(rIdx)) {
+          for (let op = 0; op < 4; op++) {
+            if (op === pIdx) continue;
+            if (tokens[op].some(opProg => getRingIndex(op, opProg) === rIdx)) score += 90;
+          }
+        }
+        if (score > bestScore) { bestScore = score; best = m; }
+      }
+      return best;
+    }
+
+    function onRollClick() {
+      if (winner !== null || awaitingMove || rolling) return;
+      if (PLAYERS[turn].isBot && !autoPlay) return;
+      rollDice();
+    }
+
+    function rollDice() {
+      if (winner !== null || awaitingMove || rolling) return;
+      rolling = true;
+      const box = document.getElementById("diceBox");
+      box.classList.add("rolling");
+      setTimeout(() => {
+        box.classList.remove("rolling");
+        rolling = false;
+        dice = Math.floor(Math.random() * 6) + 1;
+        box.textContent = ["⚀","⚁","⚂","⚃","⚄","⚅"][dice - 1];
+        if (dice === 6 && turn === 0) addXp(5, "roll6");
+        logMsg(`${PLAYERS[turn].short} rolled ${dice}.`);
+
+        legalMoves = getLegalMoves(turn, dice);
+        if (legalMoves.length === 0) {
+          logMsg(`${PLAYERS[turn].short} has no legal moves.`);
+          updateTurnUI("No legal moves — passing turn.");
+          setTimeout(() => advanceTurn(false), 380);
+          return;
+        }
+        awaitingMove = true;
+        drawBoard();
+
+        if (PLAYERS[turn].isBot || autoPlay) {
+          const choice = pickBotMove(turn, legalMoves, dice);
+          updateTurnUI(`${PLAYERS[turn].short} moving token #${choice + 1}...`);
+          setTimeout(() => { if (awaitingMove) moveToken(turn, choice); }, autoPlay ? 260 : 480);
+        } else if (legalMoves.length === 1) {
+          updateTurnUI("Only 1 legal move — click highlighted token or press Roll.");
+          // Keep clickable so user feels in control, or let click anywhere on canvas move it
+          drawBoard();
+        } else {
+          updateTurnUI("Click a pulsing Blue token on the board!");
+        }
+      }, autoPlay ? 110 : 210);
+    }
+
+    function moveToken(pIdx, tIdx) {
+      if (!awaitingMove || !legalMoves.includes(tIdx) || winner !== null) return;
+      const cur = tokens[pIdx][tIdx];
+      const next = cur === -1 ? 0 : cur + dice;
+      tokens[pIdx][tIdx] = next;
+      let bonus = dice === 6;
+
+      if (cur === -1 && pIdx === 0) addXp(5, "leave");
+
+      // Check capture
+      const rIdx = getRingIndex(pIdx, next);
+      if (rIdx !== -1 && !SAFE_INDICES.has(rIdx)) {
+        for (let op = 0; op < 4; op++) {
+          if (op === pIdx) continue;
+          tokens[op].forEach((opProg, opT) => {
+            if (getRingIndex(op, opProg) === rIdx) {
+              tokens[op][opT] = -1;
+              bonus = true;
+              logMsg(`💥 ${PLAYERS[pIdx].short} captured ${PLAYERS[op].short}! Bonus roll!`);
+              if (pIdx === 0) addXp(15, "capture");
+            }
+          });
+        }
+      }
+
+      if (next === 56) {
+        bonus = true;
+        logMsg(`🏁 ${PLAYERS[pIdx].short} reached the center finish!`);
+        if (pIdx === 0) addXp(25, "finish");
+      }
+
+      awaitingMove = false;
+      legalMoves = [];
+
+      if (tokens[pIdx].every(p => p === 56)) {
+        winner = pIdx;
+        stopAutoPlay();
+        updateTurnUI(`🏆 ${PLAYERS[pIdx].name} WINS!`);
+        logMsg(`Match complete! Winner: ${PLAYERS[pIdx].name}`);
+        if (pIdx === 0) addXp(50, null);
+        drawBoard();
+        return;
+      }
+
+      drawBoard();
+      advanceTurn(bonus);
+    }
+
+    function advanceTurn(keepTurn) {
+      if (winner !== null) return;
+      if (!keepTurn) turn = (turn + 1) % 4;
+      else logMsg(`${PLAYERS[turn].short} keeps the turn!`);
+
+      const isBot = PLAYERS[turn].isBot;
+      updateTurnUI(isBot ? `${PLAYERS[turn].short} thinking...` : (keepTurn ? "Bonus roll! Click Roll Dice." : "Your turn — click Roll Dice."));
+
+      if (autoPlay) scheduleAuto();
+      else if (isBot) setTimeout(() => { if (PLAYERS[turn].isBot && !awaitingMove && winner === null) rollDice(); }, 460);
+    }
+
+    function updateTurnUI(status) {
+      const p = PLAYERS[turn];
+      const lbl = document.getElementById("turnLabel");
+      lbl.textContent = winner !== null ? `🏆 ${PLAYERS[winner].name} Won!` : p.name;
+      lbl.style.color = winner !== null ? PLAYERS[winner].light : p.light;
+      document.getElementById("statusLabel").textContent = status;
+      document.getElementById("rollBtn").disabled = winner !== null || awaitingMove || rolling || (p.isBot && !autoPlay);
+
+      document.getElementById("scoreStrip").innerHTML = PLAYERS.map((pl, idx) => {
+        const fin = tokens[idx].filter(t => t === 56).length;
+        const tot = tokens[idx].length;
+        return `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(15,22,36,.85);border:1px solid ${idx===turn?pl.color:'rgba(148,163,184,0.18)'};"><span style="width:7px;height:7px;border-radius:99px;background:${pl.color};"></span>${pl.short}: <strong>${fin}/${tot}</strong></span>`;
+      }).join("");
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!awaitingMove || PLAYERS[turn].isBot || winner !== null) return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = canvas.width / rect.width;
+      const sy = canvas.height / rect.height;
+      const x = (e.clientX - rect.left) * sx;
+      const y = (e.clientY - rect.top) * sy;
+
+      let picked = null;
+      let bestDist = 30;
+      for (const tIdx of legalMoves) {
+        const [gx, gy] = getTokenGridCoord(turn, tIdx, tokens[turn][tIdx]);
+        const cx = (gx + 0.5) * CELL;
+        const cy = (gy + 0.5) * CELL;
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < bestDist) { bestDist = d; picked = tIdx; }
+      }
+      if (picked !== null) moveToken(turn, picked);
+      else if (legalMoves.length === 1) moveToken(turn, legalMoves[0]);
+    });
+
+    function drawStar(cx, cy, r, color) {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.45;
+        const a = (Math.PI / 5) * i - Math.PI / 2;
+        const px = cx + Math.cos(a) * rad;
+        const py = cy + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBoard() {
+      ctx.fillStyle = "#0e1726";
+      ctx.fillRect(0, 0, 450, 450);
+
+      // Subtle grid lines for tracks
+      for (let gx = 0; gx < 15; gx++) {
+        for (let gy = 0; gy < 15; gy++) {
+          ctx.strokeStyle = "rgba(148,163,184,0.16)";
+          ctx.lineWidth = 1;
+          ctx.fillStyle = "#162033";
+          ctx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
+          ctx.strokeRect(gx * CELL, gy * CELL, CELL, CELL);
+        }
+      }
+
+      // 4 Home Base Quadrants
+      const bases = [
+        [0, 9, PLAYERS[0]], // Blue bottom-left
+        [0, 0, PLAYERS[1]], // Red top-left
+        [9, 0, PLAYERS[2]], // Green top-right
+        [9, 9, PLAYERS[3]]  // Yellow bottom-right
+      ];
+      for (const [bx, by, p] of bases) {
+        ctx.fillStyle = p.soft;
+        ctx.fillRect(bx * CELL, by * CELL, 6 * CELL, 6 * CELL);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx * CELL + 1, by * CELL + 1, 6 * CELL - 2, 6 * CELL - 2);
+        // Inner card
+        ctx.fillStyle = "#0b1220";
+        ctx.beginPath();
+        ctx.roundRect((bx + 0.8) * CELL, (by + 0.8) * CELL, 4.4 * CELL, 4.4 * CELL, 14);
+        ctx.fill();
+        // Token pads
+        for (const [hx, hy] of p.homeCoords) {
+          ctx.fillStyle = "rgba(148,163,184,0.12)";
+          ctx.beginPath();
+          ctx.arc((hx + 0.5) * CELL, (hy + 0.5) * CELL, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      // Home lanes
+      for (const p of PLAYERS) {
+        for (const [lx, ly] of p.lane) {
+          ctx.fillStyle = p.soft;
+          ctx.fillRect(lx * CELL + 1, ly * CELL + 1, CELL - 2, CELL - 2);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(lx * CELL + 1, ly * CELL + 1, CELL - 2, CELL - 2);
+        }
+        // Start square highlight
+        const [sx, sy] = RING[p.startIdx];
+        ctx.fillStyle = p.soft;
+        ctx.fillRect(sx * CELL + 1, sy * CELL + 1, CELL - 2, CELL - 2);
+      }
+
+      // Safe stars
+      for (const idx of SAFE_INDICES) {
+        const [sx, sy] = RING[idx];
+        drawStar((sx + 0.5) * CELL, (sy + 0.5) * CELL, 9, showXray ? "#22d3ee" : "rgba(251,191,36,0.72)");
+        if (showXray) {
+          ctx.strokeStyle = "#22d3ee";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(sx * CELL + 2, sy * CELL + 2, CELL - 4, CELL - 4);
+        }
+      }
+
+      // Center finish triangles (6,6 to 9,9)
+      const cx = 7.5 * CELL, cy = 7.5 * CELL;
+      const tris = [
+        [[6*CELL,9*CELL],[9*CELL,9*CELL], PLAYERS[0].color], // Blue bottom
+        [[6*CELL,6*CELL],[6*CELL,9*CELL], PLAYERS[1].color], // Red left
+        [[6*CELL,6*CELL],[9*CELL,6*CELL], PLAYERS[2].color], // Green top
+        [[9*CELL,6*CELL],[9*CELL,9*CELL], PLAYERS[3].color]  // Yellow right
+      ];
+      for (const [a, b, col] of tris) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.lineTo(cx, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = "#080c14";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(6 * CELL, 6 * CELL, 3 * CELL, 3 * CELL);
+
+      // X-Ray ring indices
+      if (showXray) {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 9px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        RING.forEach(([rx, ry], idx) => {
+          ctx.fillText(String(idx), (rx + 0.5) * CELL, (ry + 0.5) * CELL);
+        });
+      }
+
+      // Group stacked tokens on same grid cell so they offset cleanly
+      const cellBuckets = {};
+      PLAYERS.forEach((p, pIdx) => {
+        tokens[pIdx].forEach((prog, tIdx) => {
+          const [gx, gy] = getTokenGridCoord(pIdx, tIdx, prog);
+          const key = gx.toFixed(1) + "," + gy.toFixed(1);
+          if (!cellBuckets[key]) cellBuckets[key] = [];
+          cellBuckets[key].push({ pIdx, tIdx, gx, gy, prog });
+        });
+      });
+
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+      Object.values(cellBuckets).forEach(group => {
+        group.forEach((item, gi) => {
+          const p = PLAYERS[item.pIdx];
+          const off = group.length === 1 ? 0 : (gi - (group.length - 1) / 2) * 5;
+          const x = (item.gx + 0.5) * CELL + off;
+          const y = (item.gy + 0.5) * CELL + (group.length > 2 ? (gi % 2 === 0 ? -3 : 3) : 0);
+          const isMovable = awaitingMove && item.pIdx === turn && !p.isBot && legalMoves.includes(item.tIdx);
+
+          if (isMovable) {
+            ctx.beginPath();
+            ctx.arc(x, y, 12 + pulse * 4, 0, Math.PI * 2);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+
+          // Shadow + token disc
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.beginPath();
+          ctx.arc(x, y + 2, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(x, y, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "#f8fafc";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 9px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(item.tIdx + 1), x, y + 0.5);
+        });
+      });
+    }
+
+    // Subtle animation loop only while Slide 8 is awaiting a human token click
+    function animLoop() {
+      if (currentSlide === 7 && awaitingMove && !PLAYERS[turn].isBot) drawBoard();
+      requestAnimationFrame(animLoop);
+    }
+
+    // Boot
+    goSlide(0);
+    resetGame();
+    requestAnimationFrame(animLoop);
+  </script>
+</body>
+</html>
